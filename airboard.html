@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AIRBOARD</title>
+  <link rel="icon" href="data:,">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --cream: #F5E6CC; --bg: #050709;
+      --panel: rgba(6,10,18,0.98); --border: rgba(245,230,204,0.07);
+      --muted: #4A5C75; --drawer-h: 58vh;
+      --ease: cubic-bezier(0.4,0,0.2,1);
+    }
+    html, body { height: 100%; overflow: hidden; background: var(--bg); }
+    body::after {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9000;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      opacity: .4;
+    }
+
+    /* ── BOARD SCENE ─────────────────────────────────────── */
+    #scene {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: transform 0.45s var(--ease); will-change: transform;
+    }
+    body.panel-open #scene { transform: translateY(calc(-1 * var(--drawer-h) / 2)) scale(0.72); }
+
+    #housing {
+      position: relative; padding: 22px 30px 18px;
+      background: linear-gradient(160deg,#1E1E1E 0%,#111 60%,#0C0C0C 100%);
+      border-radius: 10px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06), inset 0 -2px 0 rgba(0,0,0,.9),
+                  0 6px 40px rgba(0,0,0,.98), 0 0 0 1px rgba(0,0,0,.95);
+      transform-origin: center center;
+    }
+    #housing::before {
+      content: ""; position: absolute; inset: 0; border-radius: 10px; pointer-events: none;
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,.01) 0px, rgba(255,255,255,.01) 1px, transparent 1px, transparent 4px);
+    }
+    #housing::after {
+      content: ""; position: absolute; inset: 0; border-radius: 10px; pointer-events: none; z-index: 2;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,.09) 0px, rgba(0,0,0,.09) 1px, transparent 1px, transparent 3px);
+    }
+    #board-label {
+      position: relative; z-index: 3; text-align: center;
+      font-family: 'Share Tech Mono', monospace; font-size: 11px;
+      letter-spacing: .35em; color: rgba(245,230,204,.18);
+      margin-bottom: 14px; text-transform: uppercase;
+    }
+    /* Board wrapper for center-line overlay */
+    #board-wrap-inner { position: relative; z-index: 3; }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(22, 36px);
+      grid-template-rows: repeat(6, 54px);
+      gap: 5px; padding: 10px;
+      background: #070707; border-radius: 5px;
+      box-shadow: inset 0 0 24px rgba(0,0,0,.95);
+    }
+    /* Vertical center divider */
+    #board-center-line {
+      position: absolute; z-index: 10; pointer-events: none;
+      left: 50%; top: 12px; bottom: 12px; width: 2px;
+      transform: translateX(-50%);
+      background: linear-gradient(to bottom,
+        transparent 0%, rgba(245,230,204,.07) 15%,
+        rgba(245,230,204,.07) 85%, transparent 100%);
+      border-radius: 1px;
+    }
+
+    /* ── SPLIT-FLAP CELL ─────────────────────────────────── */
+    .sf-cell {
+      width: 36px; height: 54px;
+      background: linear-gradient(180deg,#232323 0%,#1A1A1A 50%,#161616 100%);
+      border-radius: 3px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.04),
+                  inset 1px 0 2px rgba(0,0,0,.5), inset -1px 0 2px rgba(0,0,0,.5),
+                  0 2px 8px rgba(0,0,0,.98), 0 0 0 1px rgba(0,0,0,.9);
+      position: relative;
+    }
+    .sf-cell::before {
+      content: ""; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+      width: 8px; height: 5px; background: #040404; border-radius: 0 0 3px 3px;
+      z-index: 50; box-shadow: 0 1px 3px rgba(0,0,0,.9);
+    }
+    .sf-inner { position: absolute; top: 5px; left: 3px; right: 3px; bottom: 3px; border-radius: 1px; overflow: hidden; perspective: 280px; perspective-origin: 50% 50%; }
+    .sf-top    { position: absolute; top: 0; left: 0; right: 0; height: 23px; overflow: hidden; background: #0C0C0C; }
+    .sf-bottom { position: absolute; top: 23px; left: 0; right: 0; height: 23px; overflow: hidden; background: #090909; }
+    .sf-ribs   { position: absolute; bottom: 0; left: 0; right: 0; height: 9px; background: repeating-linear-gradient(to bottom, rgba(0,0,0,.6) 0px, rgba(0,0,0,.6) 1px, rgba(255,255,255,.015) 1px, rgba(255,255,255,.015) 3px); z-index: 3; pointer-events: none; }
+    .sf-divider { position: absolute; top: 23px; left: 0; right: 0; height: 1.5px; background: #040404; z-index: 30; box-shadow: 0 -.5px 0 rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.02); }
+    .sf-char {
+      position: absolute; top: 0; left: 0; right: 0; height: 46px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Share Tech Mono', monospace; font-size: 24px; font-weight: 400; color: var(--cream);
+      text-shadow: 0 0 14px rgba(245,230,204,.15);
+      user-select: none; pointer-events: none; line-height: 1;
+    }
+    .sf-bottom .sf-char { top: -23px; }
+    .sf-flap { position: absolute; top: 0; left: 0; right: 0; height: 23px; overflow: hidden; transform-origin: center bottom; transform-style: preserve-3d; z-index: 20; background: #0D0D0D; will-change: transform; }
+    .sf-flap .sf-char { top: 0; }
+    .sf-flap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,transparent 0%,rgba(0,0,0,.65) 100%); opacity: 0; pointer-events: none; }
+    .sf-flap-active::after { animation: flapShade var(--fdur,100ms) ease-in forwards; }
+    @keyframes flapShade { 0%{opacity:0} 30%{opacity:.2} 100%{opacity:.88} }
+    @keyframes flapFall  { 0%{transform:rotateX(0deg);box-shadow:0 4px 10px rgba(0,0,0,.3)} 40%{transform:rotateX(-38deg);box-shadow:0 12px 26px rgba(0,0,0,.65)} 75%{transform:rotateX(-68deg);box-shadow:0 18px 34px rgba(0,0,0,.82)} 100%{transform:rotateX(-90deg);box-shadow:none} }
+
+    /* ── TRIGGER BUTTON ─────────────────────────────────── */
+    #ctrl-btn {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(10,14,22,0.75); border: 1px solid rgba(245,230,204,.14);
+      border-radius: 100px; padding: 10px 22px;
+      font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: .2em;
+      color: rgba(245,230,204,.5); cursor: pointer;
+      backdrop-filter: blur(12px); transition: all 0.3s var(--ease); z-index: 8000;
+    }
+    #ctrl-btn:hover { border-color: rgba(245,230,204,.35); color: rgba(245,230,204,.9); }
+    #ctrl-btn .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
+    #ctrl-btn .dot.live { background: #2DC653; box-shadow: 0 0 6px #2DC653; }
+    #ctrl-btn .dot.auto { background: #FFD60A; box-shadow: 0 0 6px #FFD60A; }
+    body.panel-open #ctrl-btn { opacity: 0; pointer-events: none; }
+    #sound-hint {
+      position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
+      padding: 8px 18px; background: rgba(0,0,0,.75);
+      border: 1px solid rgba(245,230,204,.12); border-radius: 100px;
+      font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: .15em;
+      color: rgba(245,230,204,.45); z-index: 7000; cursor: pointer; transition: opacity 0.4s;
+    }
+    #sound-hint.hidden { opacity: 0; pointer-events: none; }
+
+    /* ── DRAWER ─────────────────────────────────────────── */
+    #ctrl-drawer {
+      position: fixed; bottom: 0; left: 0; right: 0; height: var(--drawer-h);
+      background: var(--panel); border-top: 1px solid rgba(245,230,204,.08);
+      transform: translateY(100%); transition: transform 0.45s var(--ease);
+      will-change: transform; z-index: 5000;
+      display: flex; flex-direction: column;
+      backdrop-filter: blur(24px); box-shadow: 0 -20px 80px rgba(0,0,0,.9);
+    }
+    body.panel-open #ctrl-drawer { transform: translateY(0); }
+    .drawer-handle { width: 40px; height: 4px; border-radius: 2px; background: rgba(245,230,204,.1); margin: 10px auto 0; flex-shrink: 0; }
+    .drawer-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 20px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .drawer-header-left { display: flex; align-items: center; gap: 14px; }
+    .drawer-logo { font-family: 'Share Tech Mono', monospace; font-size: 13px; letter-spacing: .25em; color: var(--cream); font-weight: 700; }
+    .drawer-badge { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.04); border: 1px solid var(--border); border-radius: 100px; padding: 3px 10px; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .1em; color: var(--muted); }
+    .badge-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
+    .badge-dot.on { background: #2DC653; box-shadow: 0 0 5px #2DC653; }
+    .badge-dot.auto-on { background: #FFD60A; box-shadow: 0 0 5px #FFD60A; }
+    .drawer-header-right { display: flex; align-items: center; gap: 16px; }
+    .vol-wrap { display: flex; align-items: center; gap: 8px; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .1em; color: var(--muted); }
+    .vol-wrap input[type="range"] { width: 80px; height: 3px; accent-color: var(--cream); cursor: pointer; }
+    .close-btn { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.05); border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+    .close-btn:hover { background: rgba(230,57,70,.15); border-color: #E63946; color: #E63946; }
+    .drawer-body { display: flex; flex: 1; overflow: hidden; font-family: 'Inter', sans-serif; font-size: 12px; color: #C8D4E4; }
+    .dpanel { display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow: hidden; }
+    .dpanel:last-child { border-right: none; }
+    .dpanel-queue   { width: 196px; flex-shrink: 0; }
+    .dpanel-compose { flex: 1; }
+    .dpanel-timing  { width: 218px; flex-shrink: 0; }
+    .dpanel-title { font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .2em; color: rgba(245,230,204,.28); padding: 10px 14px 8px; border-bottom: 1px solid var(--border); text-transform: uppercase; flex-shrink: 0; }
+    .dpanel-scroll { flex: 1; overflow-y: auto; padding: 10px 14px; }
+    .dpanel-scroll::-webkit-scrollbar { width: 3px; }
+    .dpanel-scroll::-webkit-scrollbar-thumb { background: rgba(245,230,204,.1); border-radius: 2px; }
+
+    /* ── QUEUE ──────────────────────────────────────────── */
+    .q-status { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--muted); margin-bottom: 8px; min-height: 16px; }
+    .q-status.playing { color: #2DC653; }
+    .q-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .q-item { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 4px; padding: 7px 8px; cursor: pointer; transition: all .15s; position: relative; }
+    .q-item:hover { border-color: rgba(245,230,204,.22); }
+    .q-item.active { border-color: rgba(245,230,204,.35); background: rgba(245,230,204,.05); }
+    .q-item-label { font-size: 11px; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; padding-right: 14px; }
+    .q-item-meta { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--muted); display: flex; justify-content: space-between; }
+    .q-item-del { position: absolute; top: 5px; right: 5px; background: none; border: none; color: var(--muted); cursor: pointer; font-size: 11px; padding: 1px 3px; transition: color .15s; }
+    .q-item-del:hover { color: #E63946; }
+    .q-btns { display: flex; gap: 5px; margin-bottom: 8px; }
+    .q-btn { flex: 1; background: rgba(255,255,255,.04); border: 1px solid var(--border); color: #8A9BB0; padding: 6px 4px; border-radius: 4px; font-family: 'Share Tech Mono', monospace; font-size: 10px; cursor: pointer; transition: all .15s; }
+    .q-btn:hover { border-color: rgba(245,230,204,.28); color: var(--cream); }
+    .q-add { width: 100%; background: rgba(255,255,255,.03); border: 1px solid var(--border); color: #8A9BB0; padding: 7px; border-radius: 4px; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .08em; cursor: pointer; transition: all .15s; }
+    .q-add:hover { border-color: rgba(245,230,204,.28); color: var(--cream); }
+
+    /* ── COMPOSE TABS ───────────────────────────────────── */
+    .tab-bar { display: flex; gap: 2px; padding: 8px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .tab-btn { background: none; border: 1px solid transparent; color: var(--muted); padding: 4px 12px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .12em; cursor: pointer; transition: all .15s; }
+    .tab-btn:hover { color: var(--cream); border-color: var(--border); }
+    .tab-btn.active { color: var(--cream); border-color: rgba(245,230,204,.2); background: rgba(245,230,204,.06); }
+    .tab-content { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+    .tab-content.active { display: flex; }
+
+    /* ── COMPOSE ROWS ───────────────────────────────────── */
+    .align-all-bar { display: flex; align-items: center; gap: 5px; padding: 6px 8px; margin-bottom: 8px; background: rgba(0,0,0,.25); border: 1px solid var(--border); border-radius: 4px; }
+    .align-all-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .15em; color: rgba(245,230,204,.18); flex: 1; }
+    .align-all-btn { background: rgba(255,255,255,.04); border: 1px solid var(--border); color: var(--muted); padding: 3px 8px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .08em; cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 3px; }
+    .align-all-btn:hover { border-color: rgba(245,230,204,.28); color: var(--cream); }
+    .align-all-btn.flash { background: var(--cream); color: #060A12; }
+    .row-group { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; background: rgba(255,255,255,.025); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
+    .row-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--muted); width: 26px; flex-shrink: 0; text-align: center; }
+    .row-input { flex: 1; background: rgba(0,0,0,.4); border: 1px solid rgba(245,230,204,.06); color: var(--cream); padding: 4px 7px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 12px; transition: border-color .15s; min-width: 0; text-align: center; }
+    .row-input:focus { outline: none; border-color: rgba(245,230,204,.28); }
+    .row-align { display: flex; gap: 2px; }
+    .align-btn { background: rgba(0,0,0,.3); border: 1px solid rgba(245,230,204,.06); color: var(--muted); width: 22px; height: 22px; border-radius: 2px; font-family: 'Share Tech Mono', monospace; font-size: 10px; cursor: pointer; transition: all .12s; display: flex; align-items: center; justify-content: center; }
+    .align-btn:hover { border-color: rgba(245,230,204,.25); color: var(--cream); }
+    .align-btn.active { background: var(--cream); color: #060A12; border-color: var(--cream); }
+    .char-counter { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: rgba(245,230,204,.18); width: 28px; text-align: right; flex-shrink: 0; }
+    .section-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .15em; color: rgba(245,230,204,.22); text-transform: uppercase; margin-bottom: 6px; margin-top: 10px; }
+    #miniBoard { display: grid; grid-template-columns: repeat(22, 9px); grid-template-rows: repeat(6, 13px); gap: 1.5px; background: #050608; padding: 6px; border: 1px solid var(--border); border-radius: 3px; margin-bottom: 6px; }
+    .mini-cell { background: #0A0B0F; border: 1px solid #111; display: flex; align-items: center; justify-content: center; font-family: 'Share Tech Mono', monospace; font-size: 6px; color: var(--cream); border-radius: 1px; }
+    .mini-cell.empty { color: #1A1E28; }
+    .color-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .color-preview { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,.1); flex-shrink: 0; background: var(--cream); box-shadow: 0 0 0 1px rgba(0,0,0,.4); transition: background 0.2s; }
+    .color-presets { display: flex; gap: 4px; }
+    .preset-dot { width: 15px; height: 15px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform .15s, border-color .15s; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+    .preset-dot:hover { transform: scale(1.3); border-color: rgba(255,255,255,.4); }
+    .preset-dot.active { border-color: #fff; transform: scale(1.2); }
+    .custom-color-wrap { position: relative; width: 20px; height: 20px; border-radius: 50%; background: rgba(255,255,255,.06); border: 1.5px solid rgba(245,230,204,.15); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; flex-shrink: 0; transition: border-color .15s; }
+    .custom-color-wrap:hover { border-color: rgba(245,230,204,.4); }
+    .custom-color-wrap svg { pointer-events: none; position: relative; z-index: 1; }
+    .custom-color-wrap input[type="color"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .compose-footer { flex-shrink: 0; padding: 8px 14px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+    .action-btn { flex: 1; padding: 8px; border-radius: 4px; font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: .1em; cursor: pointer; transition: all 0.2s; border: 1px solid var(--border); background: rgba(255,255,255,.04); color: #8A9BB0; }
+    .action-btn:hover { border-color: rgba(245,230,204,.28); color: var(--cream); background: rgba(245,230,204,.06); }
+    .action-btn.primary { background: var(--cream); color: #060A12; border-color: var(--cream); font-weight: 700; }
+    .action-btn.primary:hover { background: #fff; }
+
+    /* ── AUTO TAB ───────────────────────────────────────── */
+    .auto-ctrl-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .auto-ctrl-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .1em; color: var(--muted); }
+    .auto-interval-sel { background: rgba(0,0,0,.4); border: 1px solid var(--border); color: var(--cream); padding: 4px 8px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 10px; cursor: pointer; }
+    .auto-interval-sel option { background: #0A0E18; }
+    .auto-play-btn { background: #2DC653; color: #060A12; border: none; padding: 5px 12px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 10px; font-weight: 700; cursor: pointer; transition: all .2s; letter-spacing: .08em; }
+    .auto-play-btn:hover { background: #3DE663; }
+    .auto-play-btn.running { background: #E63946; color: #fff; }
+    .auto-play-btn.running:hover { background: #FF4F5E; }
+    .auto-sources-scroll { flex: 1; overflow-y: auto; padding: 10px 14px; }
+    .auto-sources-scroll::-webkit-scrollbar { width: 3px; }
+    .auto-sources-scroll::-webkit-scrollbar-thumb { background: rgba(245,230,204,.1); border-radius: 2px; }
+    .src-card { background: rgba(255,255,255,.025); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+    .src-card-header { display: flex; align-items: center; gap: 8px; padding: 9px 12px; cursor: pointer; }
+    .src-icon { font-size: 13px; }
+    .src-name { font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .12em; color: var(--cream); flex: 1; }
+    .src-toggle { position: relative; width: 34px; height: 18px; flex-shrink: 0; }
+    .src-toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .src-track { position: absolute; inset: 0; background: rgba(255,255,255,.1); border-radius: 9px; cursor: pointer; transition: background .2s; }
+    .src-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .2s; }
+    .src-toggle input:checked + .src-track { background: #2DC653; }
+    .src-toggle input:checked + .src-track::after { transform: translateX(16px); }
+    .src-card-body { padding: 0 12px 10px; }
+    .chips-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; min-height: 24px; }
+    .chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(245,230,204,.1); border: 1px solid rgba(245,230,204,.18); border-radius: 100px; padding: 2px 8px 2px 9px; font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--cream); }
+    .chip-del { cursor: pointer; color: var(--muted); font-size: 10px; line-height: 1; transition: color .15s; }
+    .chip-del:hover { color: #E63946; }
+    .src-add-row { display: flex; gap: 6px; }
+    .src-input { flex: 1; background: rgba(0,0,0,.4); border: 1px solid rgba(245,230,204,.08); color: var(--cream); padding: 5px 8px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 11px; transition: border-color .15s; }
+    .src-input:focus { outline: none; border-color: rgba(245,230,204,.28); }
+    .src-add-btn { background: rgba(245,230,204,.1); border: 1px solid rgba(245,230,204,.15); color: var(--cream); padding: 5px 10px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 10px; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .src-add-btn:hover { background: rgba(245,230,204,.18); }
+    .src-field { margin-top: 6px; }
+    .src-field label { display: block; font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
+    .src-field-row { display: flex; gap: 6px; align-items: center; }
+    .src-field input[type="text"], .src-field input[type="date"], .src-field input[type="time"] { background: rgba(0,0,0,.4); border: 1px solid rgba(245,230,204,.08); color: var(--cream); padding: 5px 8px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 11px; width: 100%; }
+    .src-field input:focus { outline: none; border-color: rgba(245,230,204,.28); }
+    .src-field-row input { flex: 1; }
+    .src-note { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+    .auto-footer { flex-shrink: 0; padding: 8px 14px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+
+    /* ── TIMING PANEL ───────────────────────────────────── */
+    .timing-block { margin-bottom: 10px; }
+    .timing-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .timing-label span { color: var(--cream); }
+    input[type="range"].t-slider { width: 100%; height: 3px; accent-color: var(--cream); cursor: pointer; display: block; }
+    .schedule-row { display: flex; gap: 6px; align-items: center; }
+    .schedule-row input { width: 46px; background: rgba(0,0,0,.4); border: 1px solid var(--border); color: var(--cream); padding: 5px 6px; border-radius: 3px; font-family: 'Share Tech Mono', monospace; font-size: 12px; text-align: center; transition: border-color .15s; }
+    .schedule-row input:focus { outline: none; border-color: rgba(245,230,204,.28); }
+    .sch-sep { color: var(--muted); font-weight: 600; }
+    .loop-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .loop-row input[type="checkbox"] { accent-color: var(--cream); cursor: pointer; width: 14px; height: 14px; }
+    .loop-row label { font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: .1em; color: var(--muted); cursor: pointer; }
+  </style>
+</head>
+<body>
+
+<!-- ─── BOARD ──────────────────────────────────────────── -->
+<div id="scene">
+  <div id="housing">
+    <div id="board-label">A I R B O A R D</div>
+    <div id="board-wrap-inner">
+      <div id="board"></div>
+      <div id="board-center-line"></div>
+    </div>
+  </div>
+</div>
+
+<div id="sound-hint">&#9654; CLICK TO ENABLE SOUND</div>
+
+<button id="ctrl-btn">
+  <span class="dot" id="liveIndicator"></span>
+  <span id="ctrlBtnLabel">CONTROL</span>
+</button>
+
+<!-- ─── DRAWER ─────────────────────────────────────────── -->
+<div id="ctrl-drawer">
+  <div class="drawer-handle"></div>
+  <div class="drawer-header">
+    <div class="drawer-header-left">
+      <span class="drawer-logo">AIRBOARD</span>
+      <div class="drawer-badge">
+        <span class="badge-dot" id="badgeDot"></span>
+        <span id="badgeLabel">LIVE</span>
+      </div>
+    </div>
+    <div class="drawer-header-right">
+      <div class="vol-wrap">VOL<input type="range" id="volSlider" min="0" max="100" value="70"></div>
+      <button class="close-btn" id="closeDrawer">&#x2715;</button>
+    </div>
+  </div>
+
+  <div class="drawer-body">
+
+    <!-- Queue -->
+    <div class="dpanel dpanel-queue">
+      <div class="dpanel-title">Queue</div>
+      <div class="dpanel-scroll">
+        <div class="q-status" id="qStatus"></div>
+        <div class="q-list" id="qList"></div>
+        <button class="q-add" id="qAdd">+ NEW MESSAGE</button>
+        <div style="height:8px"></div>
+        <div class="q-btns">
+          <button class="q-btn" id="qPlay">&#9654; PLAY</button>
+          <button class="q-btn" id="qNext">&#9197;</button>
+          <button class="q-btn" id="qStop">&#9632;</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compose + Auto -->
+    <div class="dpanel dpanel-compose">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="compose">COMPOSE</button>
+        <button class="tab-btn" data-tab="auto">&#9889; AUTO</button>
+      </div>
+
+      <!-- COMPOSE TAB -->
+      <div id="tab-compose" class="tab-content active">
+        <div class="dpanel-scroll" style="flex:1">
+          <div class="align-all-bar">
+            <span class="align-all-label">ALL ROWS</span>
+            <button class="align-all-btn" data-align-all="left">
+              <svg width="10" height="8" viewBox="0 0 10 8"><line x1="0" y1="1" x2="10" y2="1" stroke="currentColor" stroke-width="1.2"/><line x1="0" y1="4" x2="7" y2="4" stroke="currentColor" stroke-width="1.2"/><line x1="0" y1="7" x2="8" y2="7" stroke="currentColor" stroke-width="1.2"/></svg>L
+            </button>
+            <button class="align-all-btn" data-align-all="center">
+              <svg width="10" height="8" viewBox="0 0 10 8"><line x1="0" y1="1" x2="10" y2="1" stroke="currentColor" stroke-width="1.2"/><line x1="2" y1="4" x2="8" y2="4" stroke="currentColor" stroke-width="1.2"/><line x1="1" y1="7" x2="9" y2="7" stroke="currentColor" stroke-width="1.2"/></svg>C
+            </button>
+            <button class="align-all-btn" data-align-all="right">
+              <svg width="10" height="8" viewBox="0 0 10 8"><line x1="0" y1="1" x2="10" y2="1" stroke="currentColor" stroke-width="1.2"/><line x1="3" y1="4" x2="10" y2="4" stroke="currentColor" stroke-width="1.2"/><line x1="2" y1="7" x2="10" y2="7" stroke="currentColor" stroke-width="1.2"/></svg>R
+            </button>
+          </div>
+          <div id="rowsContainer"></div>
+          <div class="section-label">Preview</div>
+          <div id="miniBoard"></div>
+          <div class="section-label">Color</div>
+          <div class="color-bar">
+            <div class="color-preview" id="colorPreview"></div>
+            <div class="color-presets">
+              <div class="preset-dot active" data-color="#F5E6CC" style="background:#F5E6CC" title="Cream"></div>
+              <div class="preset-dot" data-color="#F0F0F0" style="background:#F0F0F0" title="White"></div>
+              <div class="preset-dot" data-color="#E63946" style="background:#E63946" title="Red"></div>
+              <div class="preset-dot" data-color="#FF6B35" style="background:#FF6B35" title="Orange"></div>
+              <div class="preset-dot" data-color="#FFD60A" style="background:#FFD60A" title="Yellow"></div>
+              <div class="preset-dot" data-color="#2DC653" style="background:#2DC653" title="Green"></div>
+              <div class="preset-dot" data-color="#4CC9F0" style="background:#4CC9F0" title="Blue"></div>
+              <div class="preset-dot" data-color="#B69FE8" style="background:#B69FE8" title="Violet"></div>
+            </div>
+            <label class="custom-color-wrap" title="Custom">
+              <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><circle cx="4.5" cy="4.5" r="3.5" stroke="#4A5C75" stroke-width="1.2"/><line x1="4.5" y1="2" x2="4.5" y2="7" stroke="#4A5C75" stroke-width="1.2" stroke-linecap="round"/><line x1="2" y1="4.5" x2="7" y2="4.5" stroke="#4A5C75" stroke-width="1.2" stroke-linecap="round"/></svg>
+              <input type="color" id="customColor" value="#F5E6CC">
+            </label>
+          </div>
+        </div>
+        <div class="compose-footer">
+          <button class="action-btn primary" id="sendNowBtn">SEND NOW</button>
+          <button class="action-btn" id="addQueueBtn">+ QUEUE</button>
+        </div>
+      </div>
+
+      <!-- AUTO TAB -->
+      <div id="tab-auto" class="tab-content">
+        <div class="auto-ctrl-bar">
+          <span class="auto-ctrl-label">CYCLE EVERY</span>
+          <select class="auto-interval-sel" id="autoInterval">
+            <option value="10">10s</option>
+            <option value="20">20s</option>
+            <option value="30" selected>30s</option>
+            <option value="60">1 min</option>
+            <option value="120">2 min</option>
+            <option value="300">5 min</option>
+          </select>
+          <button class="auto-play-btn" id="autoPlayBtn">&#9654; START AUTO</button>
+        </div>
+        <div class="auto-sources-scroll">
+
+          <!-- WEATHER -->
+          <div class="src-card">
+            <div class="src-card-header">
+              <span class="src-icon">&#9729;</span>
+              <span class="src-name">WEATHER</span>
+              <label class="src-toggle">
+                <input type="checkbox" id="weatherToggle">
+                <span class="src-track"></span>
+              </label>
+            </div>
+            <div class="src-card-body">
+              <div class="chips-row" id="cityChips"></div>
+              <div class="src-add-row">
+                <input class="src-input" id="cityInput" placeholder="City name..." maxlength="30">
+                <button class="src-add-btn" id="addCityBtn">ADD</button>
+              </div>
+              <div class="src-note">&#9432; Live weather via Open-Meteo. No API key required.</div>
+            </div>
+          </div>
+
+          <!-- CRYPTO -->
+          <div class="src-card">
+            <div class="src-card-header">
+              <span class="src-icon">&#128200;</span>
+              <span class="src-name">CRYPTO</span>
+              <label class="src-toggle">
+                <input type="checkbox" id="cryptoToggle">
+                <span class="src-track"></span>
+              </label>
+            </div>
+            <div class="src-card-body">
+              <div class="chips-row" id="cryptoChips"></div>
+              <div class="src-add-row">
+                <input class="src-input" id="cryptoInput" placeholder="BTC, ETH, SOL..." maxlength="10">
+                <button class="src-add-btn" id="addCryptoBtn">ADD</button>
+              </div>
+              <div class="src-note">&#9432; Live prices via CoinGecko. Supports BTC ETH SOL BNB ADA XRP DOGE AVAX LINK MATIC LTC ATOM NEAR.</div>
+            </div>
+          </div>
+
+          <!-- WORLD CLOCK -->
+          <div class="src-card">
+            <div class="src-card-header">
+              <span class="src-icon">&#128336;</span>
+              <span class="src-name">WORLD CLOCK</span>
+              <label class="src-toggle">
+                <input type="checkbox" id="clockToggle">
+                <span class="src-track"></span>
+              </label>
+            </div>
+            <div class="src-card-body">
+              <div class="chips-row" id="clockChips"></div>
+              <div class="src-add-row">
+                <select class="src-input" id="clockCitySelect" style="font-size:10px">
+                  <option value="">Select city...</option>
+                  <option value="America/New_York|NEW YORK">New York</option>
+                  <option value="America/Los_Angeles|LOS ANGELES">Los Angeles</option>
+                  <option value="America/Chicago|CHICAGO">Chicago</option>
+                  <option value="America/Sao_Paulo|SAO PAULO">São Paulo</option>
+                  <option value="America/Argentina/Buenos_Aires|BUENOS AIRES">Buenos Aires</option>
+                  <option value="America/Mexico_City|MEXICO CITY">Mexico City</option>
+                  <option value="America/Toronto|TORONTO">Toronto</option>
+                  <option value="Europe/London|LONDON">London</option>
+                  <option value="Europe/Paris|PARIS">Paris</option>
+                  <option value="Europe/Berlin|BERLIN">Berlin</option>
+                  <option value="Europe/Madrid|MADRID">Madrid</option>
+                  <option value="Europe/Rome|ROME">Rome</option>
+                  <option value="Europe/Amsterdam|AMSTERDAM">Amsterdam</option>
+                  <option value="Europe/Moscow|MOSCOW">Moscow</option>
+                  <option value="Africa/Johannesburg|JOHANNESBURG">Johannesburg</option>
+                  <option value="Africa/Lagos|LAGOS">Lagos</option>
+                  <option value="Africa/Cairo|CAIRO">Cairo</option>
+                  <option value="Asia/Dubai|DUBAI">Dubai</option>
+                  <option value="Asia/Kolkata|MUMBAI">Mumbai</option>
+                  <option value="Asia/Singapore|SINGAPORE">Singapore</option>
+                  <option value="Asia/Tokyo|TOKYO">Tokyo</option>
+                  <option value="Asia/Seoul|SEOUL">Seoul</option>
+                  <option value="Asia/Shanghai|SHANGHAI">Shanghai</option>
+                  <option value="Asia/Hong_Kong|HONG KONG">Hong Kong</option>
+                  <option value="Asia/Bangkok|BANGKOK">Bangkok</option>
+                  <option value="Asia/Jakarta|JAKARTA">Jakarta</option>
+                  <option value="Australia/Sydney|SYDNEY">Sydney</option>
+                  <option value="Pacific/Auckland|AUCKLAND">Auckland</option>
+                </select>
+                <button class="src-add-btn" id="addClockBtn">ADD</button>
+              </div>
+              <div class="src-note">&#9432; Local time for each city. No internet required.</div>
+            </div>
+          </div>
+
+          <!-- COUNTDOWN -->
+          <div class="src-card">
+            <div class="src-card-header">
+              <span class="src-icon">&#9201;</span>
+              <span class="src-name">COUNTDOWN</span>
+              <label class="src-toggle">
+                <input type="checkbox" id="countdownToggle">
+                <span class="src-track"></span>
+              </label>
+            </div>
+            <div class="src-card-body">
+              <div class="src-field">
+                <label>EVENT NAME</label>
+                <input class="src-input" id="countdownName" type="text" placeholder="NEW YEAR 2027" maxlength="18">
+              </div>
+              <div class="src-field">
+                <label>TARGET DATE &amp; TIME</label>
+                <div class="src-field-row">
+                  <input class="src-input" id="countdownDate" type="date">
+                  <input class="src-input" id="countdownTime" type="time" value="00:00">
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /auto-sources-scroll -->
+      </div><!-- /tab-auto -->
+
+    </div><!-- /dpanel-compose -->
+
+    <!-- Timing -->
+    <div class="dpanel dpanel-timing">
+      <div class="dpanel-title">Timing</div>
+      <div class="dpanel-scroll">
+        <div class="timing-block">
+          <div class="timing-label">Duration <span id="durVal">10</span>s</div>
+          <input type="range" id="durSlider" class="t-slider" min="1" max="60" value="10">
+        </div>
+        <div class="timing-block">
+          <div class="timing-label">Cascade Delay <span id="cascVal">28</span>ms</div>
+          <input type="range" id="cascSlider" class="t-slider" min="0" max="80" value="28">
+        </div>
+        <div class="timing-block">
+          <div class="timing-label">Flip Speed <span id="flipVal">100</span>ms</div>
+          <input type="range" id="flipSlider" class="t-slider" min="60" max="200" value="100">
+        </div>
+        <div class="timing-block">
+          <div class="timing-label">Schedule At</div>
+          <div class="schedule-row">
+            <input type="number" id="schHour" min="0" max="23" placeholder="HH">
+            <span class="sch-sep">:</span>
+            <input type="number" id="schMin" min="0" max="59" placeholder="MM">
+          </div>
+        </div>
+        <div class="loop-row">
+          <input type="checkbox" id="loopCheck">
+          <label for="loopCheck">LOOP QUEUE</label>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /drawer-body -->
+</div><!-- /ctrl-drawer -->
+
+<script>
+// ─── DRUM ────────────────────────────────────────────────────────
+const DRUM = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890!@#()-+&=;:' + "'" + '"' + ',./?';
+const DRUM_LEN = DRUM.length;
+function getDrumPath(from, to) {
+  from = from.toUpperCase(); to = to.toUpperCase();
+  const fi = DRUM.indexOf(from), ti = DRUM.indexOf(to);
+  if (fi === -1 || ti === -1) return [to];
+  if (fi === ti) return [];
+  const steps = (ti - fi + DRUM_LEN) % DRUM_LEN;
+  if (!steps) return [];
+  if (steps <= 4) return Array.from({length:steps}, (_,i) => DRUM[(fi+i+1)%DRUM_LEN]);
+  return [DRUM[(fi+Math.floor(steps*.3))%DRUM_LEN], DRUM[(fi+Math.floor(steps*.65))%DRUM_LEN], to];
+}
+
+// ─── AUDIO ───────────────────────────────────────────────────────
+class SFAudio {
+  constructor() { this.ctx=null; this.master=null; this.on=false; this.vol=0.7; }
+  async init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext||window.webkitAudioContext)();
+    this.master = this.ctx.createGain(); this.master.gain.value=this.vol;
+    this.master.connect(this.ctx.destination); this.on=true;
+  }
+  click(pan=0) {
+    if (!this.ctx||!this.on) return;
+    if (this.ctx.state==='suspended') this.ctx.resume();
+    const c=this.ctx, t=c.currentTime;
+    const dur=0.018+Math.random()*.008;
+    const buf=c.createBuffer(1,Math.floor(c.sampleRate*dur),c.sampleRate);
+    const d=buf.getChannelData(0);
+    for (let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.exp(-(i/d.length)*100);
+    const src=c.createBufferSource(); src.buffer=buf;
+    const bp=c.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=2800+Math.random()*600; bp.Q.value=1.5;
+    const pk=c.createBiquadFilter(); pk.type='peaking'; pk.frequency.value=280; pk.gain.value=5; pk.Q.value=1.8;
+    const sp=c.createStereoPanner(); sp.pan.value=Math.max(-.65,Math.min(.65,pan));
+    const g=c.createGain(); g.gain.value=this.vol*(.55+Math.random()*.35);
+    src.connect(bp); bp.connect(pk); pk.connect(sp); sp.connect(g); g.connect(this.master); src.start(t);
+    const osc=c.createOscillator(); osc.type='sine';
+    osc.frequency.setValueAtTime(90+Math.random()*30,t);
+    osc.frequency.exponentialRampToValueAtTime(40,t+.03);
+    const og=c.createGain(); og.gain.setValueAtTime(this.vol*.12,t); og.gain.exponentialRampToValueAtTime(.001,t+.04);
+    osc.connect(sp); osc.connect(og); og.connect(this.master); osc.start(t); osc.stop(t+.05);
+  }
+  setVol(v) { this.vol=Math.max(0,Math.min(1,v)); if(this.master) this.master.gain.value=v; }
+}
+
+// ─── CELL ────────────────────────────────────────────────────────
+class Cell {
+  constructor(el, col, fn) {
+    this.el=el; this.col=col; this.pan=((col/21)*2)-1; this.fn=fn;
+    this.char=' '; this.color='#F5E6CC';
+    this.inner = el.appendChild(mk('div','sf-inner'));
+    this.top   = this.inner.appendChild(mk('div','sf-top'));
+    this.bot   = this.inner.appendChild(mk('div','sf-bottom'));
+    this.inner.appendChild(mk('div','sf-divider'));
+    this.bot.appendChild(mk('div','sf-ribs'));
+    this._paint(this.top,' ',this.color); this._paint(this.bot,' ',this.color);
+  }
+  _paint(el,ch,col) { el.innerHTML=''; const c=el.appendChild(mk('div','sf-char')); c.textContent=ch; c.style.color=col; }
+  _step(nch,col,dur) {
+    return new Promise(res => {
+      if (this.fn) this.fn(this.pan);
+      const p=this.char, pc=this.color;
+      if (p===nch) { res(); return; }
+      this._paint(this.bot,nch,col);
+      const flap=this.inner.appendChild(mk('div','sf-flap'));
+      flap.style.setProperty('--fdur',dur+'ms');
+      this._paint(flap,p,pc);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        flap.style.animation=`flapFall ${dur}ms cubic-bezier(.25,0,.75,1) forwards`;
+        flap.classList.add('sf-flap-active');
+      }));
+      const done=()=>{ this._paint(this.top,nch,col); if(flap.parentNode)flap.remove(); this.char=nch; this.color=col; res(); };
+      flap.addEventListener('animationend',e=>{ if(e.target===flap) done(); },{once:true});
+      setTimeout(done,dur+80);
+    });
+  }
+  flipTo(tc,col,dur) {
+    const path=getDrumPath(this.char,tc);
+    if (!path.length) { this.char=tc; this.color=col; return Promise.resolve(); }
+    return path.reduce((p,ch)=>p.then(()=>this._step(ch,col,dur)),Promise.resolve());
+  }
+}
+function mk(tag,cls) { const e=document.createElement(tag); if(cls) e.className=cls; return e; }
+
+// ─── BOARD ───────────────────────────────────────────────────────
+class Board {
+  constructor() {
+    this.ROWS=6; this.COLS=22; this.cells=[];
+    this.audio=new SFAudio(); this.flipDur=100; this.cascDelay=28;
+    this.defColor='#F5E6CC'; this._animId=0;
+    this._build();
+    document.addEventListener('click',async()=>{ await this.audio.init(); document.getElementById('sound-hint').classList.add('hidden'); },{once:true});
+  }
+  _build() {
+    const el=document.getElementById('board'); el.innerHTML='';
+    for (let r=0;r<this.ROWS;r++) {
+      this.cells[r]=[];
+      for (let c=0;c<this.COLS;c++) {
+        const div=el.appendChild(mk('div','sf-cell'));
+        this.cells[r][c]=new Cell(div,c,pan=>this.audio.click(pan));
+      }
+    }
+  }
+  async update(content, fd=this.flipDur, cd=this.cascDelay) {
+    const id=++this._animId;
+    for (let c=0;c<this.COLS;c++) {
+      if (this._animId!==id) return;
+      const ps=[]; let chg=false;
+      for (let r=0;r<this.ROWS;r++) {
+        const cd2=content[r]&&content[r][c]; if(!cd2) continue;
+        const ch=(cd2.char||' ').toUpperCase(), col=cd2.color||this.defColor;
+        if (this.cells[r][c].char!==ch||this.cells[r][c].color!==col) { chg=true; ps.push(this.cells[r][c].flipTo(ch,col,fd)); }
+      }
+      if (chg) { await Promise.all(ps); if(cd>0&&this._animId===id) await new Promise(r=>setTimeout(r,cd)); }
+    }
+  }
+  async clear() { await this.update(Array(this.ROWS).fill(null).map(()=>Array(this.COLS).fill({char:' ',color:this.defColor})),this.flipDur,0); }
+}
+const board = new Board();
+
+// ─── BOARD SCALING ───────────────────────────────────────────────
+function scaleBoard() {
+  const h=document.getElementById('housing'), sc=document.getElementById('scene');
+  if (!h||!sc) return;
+  h.style.transform='';
+  const nW=h.scrollWidth, nH=h.scrollHeight;
+  const aW=sc.clientWidth-32, aH=sc.clientHeight-90;
+  const s=Math.min(1, aW/nW, aH/nH);
+  h.style.transform = s<1 ? `scale(${s.toFixed(4)})` : '';
+}
+window.addEventListener('resize', scaleBoard);
+setTimeout(scaleBoard, 100);
+
+// ─── PANEL TOGGLE ────────────────────────────────────────────────
+function openPanel()  { document.body.classList.add('panel-open'); setTimeout(scaleBoard,460); }
+function closePanel() { document.body.classList.remove('panel-open'); setTimeout(scaleBoard,460); }
+document.getElementById('ctrl-btn').addEventListener('click', openPanel);
+document.getElementById('closeDrawer').addEventListener('click', closePanel);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closePanel(); });
+document.getElementById('badgeDot').classList.add('on');
+document.getElementById('volSlider').addEventListener('input', e=>board.audio.setVol(parseInt(e.target.value)/100));
+
+// ─── HELPERS ─────────────────────────────────────────────────────
+function applyAlign(text, width, align) {
+  const t=(text||'').toUpperCase().slice(0,width);
+  const sp=width-t.length;
+  if (align==='center') { const l=Math.round(sp/2); return ' '.repeat(l)+t+' '.repeat(sp-l); }
+  if (align==='right')  return ' '.repeat(sp)+t;
+  return t+' '.repeat(sp);
+}
+function syncInputAlign(i, align) {
+  const inp=document.querySelector(`.row-input[data-row="${i}"]`);
+  if (inp) inp.style.textAlign=align==='right'?'right':align==='center'?'center':'left';
+}
+function buildContent(rows, color) {
+  return rows.map(row=>applyAlign(row.text||'',22,row.align||'center').split('').map(ch=>({char:ch,color:color||'#F5E6CC'})));
+}
+function doSend(msgData, fd, cd) {
+  board.update(buildContent(msgData.rows,msgData.color), fd!==undefined?fd:timing.flipDur, cd!==undefined?cd:timing.cascDelay);
+}
+function doSendContent(content) { board.update(content,80,18); }
+function getLabel(rows) { for(const r of rows) if(r.text&&r.text.trim()) return r.text.trim().slice(0,22); return 'Untitled'; }
+
+// ─── COMPOSE STATE ───────────────────────────────────────────────
+let composerRows  = Array.from({length:6},()=>({text:'',align:'center'}));
+let composerColor = '#F5E6CC';
+let timing = {duration:10,cascDelay:28,flipDur:100,schedAt:null,loop:false};
+let queue  = [];
+let qPlayer = null;
+let activeQId = null;
+
+// Build row inputs
+const rowsContainer=document.getElementById('rowsContainer');
+for (let i=0;i<6;i++) {
+  const rg=rowsContainer.appendChild(mk('div','row-group'));
+  rg.innerHTML=`
+    <span class="row-label">R${i+1}</span>
+    <input type="text" class="row-input" data-row="${i}" maxlength="22" style="text-align:center">
+    <div class="row-align">
+      <button class="align-btn" data-row="${i}" data-align="left">L</button>
+      <button class="align-btn active" data-row="${i}" data-align="center">C</button>
+      <button class="align-btn" data-row="${i}" data-align="right">R</button>
+    </div>
+    <span class="char-counter" data-row="${i}">0/22</span>`;
+}
+
+function updateMini() {
+  const mb=document.getElementById('miniBoard'); mb.innerHTML='';
+  composerRows.forEach(row=>{
+    applyAlign(row.text||'',22,row.align||'center').split('').forEach(ch=>{
+      const c=mb.appendChild(mk('div','mini-cell'));
+      if(ch===' '){c.className+=' empty';c.textContent='\xB7';}else{c.textContent=ch;c.style.color=composerColor;}
+    });
+  });
+}
+
+rowsContainer.addEventListener('input',e=>{
+  if(!e.target.matches('.row-input')) return;
+  const i=parseInt(e.target.dataset.row);
+  composerRows[i].text=e.target.value.toUpperCase();
+  document.querySelector(`.char-counter[data-row="${i}"]`).textContent=`${e.target.value.length}/22`;
+  updateMini();
+});
+rowsContainer.addEventListener('click',e=>{
+  const btn=e.target.closest('.align-btn'); if(!btn) return;
+  const i=parseInt(btn.dataset.row), align=btn.dataset.align;
+  document.querySelectorAll(`.align-btn[data-row="${i}"]`).forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); composerRows[i].align=align; syncInputAlign(i,align); updateMini();
+});
+document.querySelectorAll('.align-all-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const align=btn.dataset.alignAll;
+    composerRows.forEach((row,i)=>{ row.align=align;
+      document.querySelectorAll(`.align-btn[data-row="${i}"]`).forEach(b=>b.classList.remove('active'));
+      document.querySelector(`.align-btn[data-row="${i}"][data-align="${align}"]`).classList.add('active');
+      syncInputAlign(i,align);
+    });
+    updateMini(); btn.classList.add('flash'); setTimeout(()=>btn.classList.remove('flash'),250);
+  });
+});
+
+// Color bar
+function setColor(hex) {
+  composerColor=hex; document.getElementById('colorPreview').style.background=hex;
+  document.querySelectorAll('.preset-dot').forEach(d=>d.classList.toggle('active',d.dataset.color===hex));
+  updateMini();
+}
+document.querySelectorAll('.preset-dot').forEach(d=>d.addEventListener('click',()=>setColor(d.dataset.color)));
+document.getElementById('customColor').addEventListener('input',e=>{
+  document.querySelectorAll('.preset-dot').forEach(d=>d.classList.remove('active'));
+  composerColor=e.target.value; document.getElementById('colorPreview').style.background=e.target.value; updateMini();
+});
+setColor(composerColor);
+
+// Timing
+document.getElementById('durSlider').addEventListener('input',e=>{timing.duration=parseInt(e.target.value);document.getElementById('durVal').textContent=timing.duration;});
+document.getElementById('cascSlider').addEventListener('input',e=>{timing.cascDelay=parseInt(e.target.value);document.getElementById('cascVal').textContent=timing.cascDelay;});
+document.getElementById('flipSlider').addEventListener('input',e=>{timing.flipDur=parseInt(e.target.value);document.getElementById('flipVal').textContent=timing.flipDur;});
+document.getElementById('loopCheck').addEventListener('change',e=>{timing.loop=e.target.checked;if(qPlayer)qPlayer.loop=timing.loop;});
+['schHour','schMin'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{
+  const hh=document.getElementById('schHour').value.padStart(2,'0'), mm=document.getElementById('schMin').value.padStart(2,'0');
+  timing.schedAt=(document.getElementById('schHour').value&&document.getElementById('schMin').value)?`${hh}:${mm}`:null;
+}));
+
+document.getElementById('sendNowBtn').addEventListener('click',()=>doSend({rows:JSON.parse(JSON.stringify(composerRows)),color:composerColor}));
+
+// ─── QUEUE PLAYER ────────────────────────────────────────────────
+class QueuePlayer {
+  constructor(q,onSend,onStatus){this.q=q;this.onSend=onSend;this.onStatus=onStatus;this.i=0;this.playing=false;this.loop=false;this.t=null;}
+  play(){if(!this.q.length)return;this.playing=true;this.i=0;this._go();}
+  next(){clearTimeout(this.t);this.i++;if(this.i>=this.q.length){if(this.loop)this.i=0;else{this.stop();return;}}this._go();}
+  stop(){clearTimeout(this.t);this.playing=false;this.onStatus();}
+  _go(){if(!this.playing||this.i>=this.q.length)return;const m=this.q[this.i];this.onSend(m);this.onStatus();this.t=setTimeout(()=>this.next(),m.duration*1000);}
+}
+document.getElementById('addQueueBtn').addEventListener('click',()=>{
+  const msg={id:Date.now(),label:getLabel(composerRows),rows:JSON.parse(JSON.stringify(composerRows)),duration:timing.duration,schedule:timing.schedAt,color:composerColor};
+  queue.push(msg); renderQueue();
+  if(!qPlayer) qPlayer=new QueuePlayer(queue,m=>doSend(m),renderQueue);
+  else qPlayer.q=queue;
+});
+function renderQueue() {
+  const list=document.getElementById('qList'); list.innerHTML='';
+  queue.forEach(msg=>{
+    const item=list.appendChild(mk('div','q-item'));
+    if(msg.id===activeQId) item.classList.add('active');
+    item.innerHTML=`<div class="q-item-label">${msg.label}</div><div class="q-item-meta"><span>${msg.duration}s</span>${msg.schedule?`<span>@${msg.schedule}</span>`:''}</div>`;
+    item.addEventListener('click',()=>loadMsg(msg));
+    const x=item.appendChild(mk('button','q-item-del')); x.textContent='\u2715';
+    x.addEventListener('click',e=>{e.stopPropagation();queue=queue.filter(m=>m.id!==msg.id);if(qPlayer)qPlayer.q=queue;renderQueue();});
+  });
+  const s=document.getElementById('qStatus');
+  if(qPlayer&&qPlayer.playing&&qPlayer.i<queue.length){s.className='q-status playing';s.textContent='\u25B6 '+queue[qPlayer.i].label;}
+  else{s.className='q-status';s.textContent='';}
+}
+function loadMsg(msg) {
+  activeQId=msg.id; composerRows=JSON.parse(JSON.stringify(msg.rows));
+  timing.duration=msg.duration; timing.schedAt=msg.schedule; composerColor=msg.color;
+  document.getElementById('durSlider').value=timing.duration; document.getElementById('durVal').textContent=timing.duration;
+  if(timing.schedAt){const[hh,mm]=timing.schedAt.split(':');document.getElementById('schHour').value=hh;document.getElementById('schMin').value=mm;}
+  else{document.getElementById('schHour').value='';document.getElementById('schMin').value='';}
+  setColor(composerColor);
+  composerRows.forEach((row,i)=>{
+    document.querySelector(`.row-input[data-row="${i}"]`).value=row.text;
+    document.querySelector(`.char-counter[data-row="${i}"]`).textContent=`${row.text.length}/22`;
+    document.querySelectorAll(`.align-btn[data-row="${i}"]`).forEach(b=>b.classList.remove('active'));
+    document.querySelector(`.align-btn[data-row="${i}"][data-align="${row.align}"]`).classList.add('active');
+    syncInputAlign(i,row.align);
+  });
+  updateMini(); renderQueue();
+}
+document.getElementById('qAdd').addEventListener('click',()=>{
+  composerRows=Array.from({length:6},()=>({text:'',align:'center'}));
+  activeQId=null;timing.duration=10;timing.schedAt=null;composerColor='#F5E6CC';
+  document.querySelectorAll('.row-input').forEach(inp=>{inp.value='';inp.style.textAlign='center';document.querySelector(`.char-counter[data-row="${inp.dataset.row}"]`).textContent='0/22';});
+  document.getElementById('durSlider').value=10;document.getElementById('durVal').textContent='10';
+  document.getElementById('schHour').value='';document.getElementById('schMin').value='';
+  document.querySelectorAll('.align-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.align-btn[data-align="center"]').forEach(b=>b.classList.add('active'));
+  setColor('#F5E6CC');updateMini();renderQueue();
+});
+document.getElementById('qPlay').addEventListener('click',()=>{if(!qPlayer)qPlayer=new QueuePlayer(queue,m=>doSend(m),renderQueue);qPlayer.loop=timing.loop;qPlayer.play();renderQueue();});
+document.getElementById('qNext').addEventListener('click',()=>{if(qPlayer){qPlayer.next();renderQueue();}});
+document.getElementById('qStop').addEventListener('click',()=>{if(qPlayer)qPlayer.stop();});
+setInterval(()=>{const now=new Date(),hhmm=now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0');queue.forEach(msg=>{if(msg.schedule===hhmm)doSend(msg);});},30000);
+
+// ─── TAB SWITCHING ───────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ─── AUTOMATION SYSTEM ───────────────────────────────────────────
+const WMO = {0:'☀️',1:'☀️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',51:'🌦️',53:'🌦️',55:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',71:'🌨️',73:'🌨️',75:'❄️',77:'❄️',80:'🌩️',81:'🌩️',82:'⛈️',85:'🌨️',86:'❄️',95:'⛈️',96:'⛈️',99:'⛈️'};
+const CG_IDS = {BTC:'bitcoin',ETH:'ethereum',SOL:'solana',BNB:'binancecoin',ADA:'cardano',XRP:'ripple',DOGE:'dogecoin',DOT:'polkadot',AVAX:'avalanche-2',LINK:'chainlink',MATIC:'matic-network',LTC:'litecoin',UNI:'uniswap',ATOM:'cosmos',NEAR:'near',SHIB:'shiba-inu',TRX:'tron',XLM:'stellar',USDT:'tether',USDC:'usd-coin'};
+
+const autoConfig = {
+  weather:   { enabled:false, cities:[], cache:null, lastFetch:0 },
+  crypto:    { enabled:false, coins:[], cache:null, lastFetch:0 },
+  clock:     { enabled:false, zones:[] },
+  countdown: { enabled:false, name:'', date:'', time:'00:00' }
+};
+
+// Row formatter: pad text to 22 cells with single color
+function makeRow(text, color='#F5E6CC', align='center') {
+  return applyAlign(text,22,align).split('').map(ch=>({char:ch,color}));
+}
+// Row formatter: from an array of {text, color} segments
+function makeColorRow(parts) {
+  const cells=[];
+  for (const {text,color} of parts) for (const ch of text.toUpperCase()) cells.push({char:ch,color});
+  while(cells.length<22) cells.push({char:' ',color:'#F5E6CC'});
+  return cells.slice(0,22);
+}
+function emptyRow() { return Array(22).fill({char:' ',color:'#F5E6CC'}); }
+
+// Temperature color
+function tempColor(c) { return c>28?'#FF6B35':c>20?'#FFD60A':c>10?'#F5E6CC':c>0?'#89CFF0':'#4CC9F0'; }
+// Format price
+function fmtPrice(p) {
+  if (p>=1e6)  return `$${(p/1e6).toFixed(2)}M`;
+  if (p>=1e3)  return `$${Math.round(p).toLocaleString('en')}`;
+  if (p>=100)  return `$${p.toFixed(1)}`;
+  if (p>=1)    return `$${p.toFixed(2)}`;
+  return `$${p.toFixed(4)}`;
+}
+
+// Weather content builder
+async function fetchWeather(cities) {
+  const rows = [];
+  for (const city of cities.slice(0,6)) {
+    try {
+      const gr = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+      const gd = await gr.json();
+      if (!gd.results?.length) continue;
+      const {latitude:lat,longitude:lon,name} = gd.results[0];
+      const wr = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`);
+      const wd = await wr.json();
+      const temp=wd.current.temperature_2m, code=wd.current.weather_code;
+      const emoji = WMO[code]||'?';
+      const tempStr=`${Math.round(temp)}C`.padStart(4);
+      // city(12) + space + temp(4) + space + emoji(1) + spaces(4) = 22
+      const cs=name.toUpperCase().slice(0,12).padEnd(12);
+      const cells=[];
+      for(const ch of cs) cells.push({char:ch,color:'#F5E6CC'});
+      cells.push({char:' ',color:'#F5E6CC'});
+      for(const ch of tempStr) cells.push({char:ch,color:tempColor(temp)});
+      cells.push({char:' ',color:'#F5E6CC'});
+      cells.push({char:emoji,color:'rgba(245,230,204,0.9)'});
+      while(cells.length<22) cells.push({char:' ',color:'#F5E6CC'});
+      rows.push(cells.slice(0,22));
+    } catch(e) { /* skip failed city */ }
+  }
+  while(rows.length<6) rows.push(emptyRow());
+  return rows;
+}
+
+// Crypto content builder
+async function fetchCrypto(coins) {
+  const ids = coins.map(c=>CG_IDS[c.toUpperCase()]||c.toLowerCase()).filter(Boolean);
+  if (!ids.length) return null;
+  try {
+    const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(',')}&vs_currencies=usd&include_24hr_change=true`);
+    const data = await r.json();
+    const rows = [];
+    for (let i=0;i<Math.min(coins.length,6);i++) {
+      const sym = coins[i].toUpperCase();
+      const id  = CG_IDS[sym]||sym.toLowerCase();
+      const d   = data[id];
+      if (!d) continue;
+      const price = d.usd, chg = d.usd_24h_change||0;
+      const chgCol  = chg>0?'#2DC653':chg<0?'#E63946':'#F5E6CC';
+      const arrow   = chg>0?'▲':chg<0?'▼':'■';
+      // SYM(4) + sp + PRICE(8) + sp + ARROW(1) + sp + PCT(5) + sp = 22
+      const s2  = sym.slice(0,4).padEnd(4);
+      const p2  = fmtPrice(price).padStart(8);
+      const pct = Math.abs(chg).toFixed(1)+'%';
+      const pctPad = pct.padStart(5);
+      const cells=[];
+      for(const ch of s2) cells.push({char:ch,color:'rgba(245,230,204,0.7)'});
+      cells.push({char:' ',color:'#F5E6CC'});
+      for(const ch of p2) cells.push({char:ch,color:'#F5E6CC'});
+      cells.push({char:' ',color:'#F5E6CC'});
+      cells.push({char:arrow,color:chgCol});
+      cells.push({char:' ',color:'#F5E6CC'});
+      for(const ch of pctPad) cells.push({char:ch,color:chgCol});
+      while(cells.length<22) cells.push({char:' ',color:'#F5E6CC'});
+      rows.push(cells.slice(0,22));
+    }
+    while(rows.length<6) rows.push(emptyRow());
+    return rows;
+  } catch(e) { return null; }
+}
+
+// Clock content builder (no API)
+function buildClock(zones) {
+  const rows = zones.slice(0,6).map(({tz,label})=>{
+    try {
+      const time=new Intl.DateTimeFormat('en-US',{timeZone:tz,hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
+      const city=label.slice(0,14).padEnd(14);
+      const t=time.padStart(5);
+      // 14+3+5=22
+      return makeColorRow([{text:city+'   ',color:'#F5E6CC'},{text:t,color:'#FFD60A'}]);
+    } catch(e) { return emptyRow(); }
+  });
+  while(rows.length<6) rows.push(emptyRow());
+  return rows;
+}
+
+// Countdown content builder
+function buildCountdown(name, dateStr, timeStr) {
+  const target = new Date(`${dateStr}T${timeStr||'00:00'}`);
+  const now    = new Date();
+  const diff   = target - now;
+  if (isNaN(diff)||diff<=0) {
+    return [emptyRow(),emptyRow(),makeRow(name.toUpperCase(),'#FFD60A','center'),makeRow('HAS ARRIVED','#2DC653','center'),emptyRow(),emptyRow()];
+  }
+  const d=Math.floor(diff/86400000);
+  const h=Math.floor((diff%86400000)/3600000);
+  const m=Math.floor((diff%3600000)/60000);
+  const s=Math.floor((diff%60000)/1000);
+  const countStr=`${d}D ${String(h).padStart(2,'0')}H ${String(m).padStart(2,'0')}M ${String(s).padStart(2,'0')}S`;
+  return [
+    emptyRow(),
+    makeRow('COUNTDOWN TO','rgba(245,230,204,0.4)','center'),
+    makeRow(name.toUpperCase(),'#F5E6CC','center'),
+    emptyRow(),
+    makeRow(countStr,'#FFD60A','center'),
+    makeRow('REMAINING','rgba(245,230,204,0.35)','center'),
+  ];
+}
+
+// ─── AUTO PLAYER ─────────────────────────────────────────────────
+class AutoPlayer {
+  constructor() {
+    this.running=false; this.interval=30; this.timer=null;
+    this.sources=['weather','crypto','clock','countdown']; this.idx=0;
+    this._wCache=null; this._wFetch=0; this._cCache=null; this._cFetch=0;
+  }
+  start(interval) {
+    this.interval=interval||30; this.running=true; this._tick();
+    document.getElementById('liveIndicator').className='dot auto';
+    document.getElementById('ctrlBtnLabel').textContent='AUTO ON';
+    document.getElementById('badgeDot').className='badge-dot auto-on';
+    document.getElementById('badgeLabel').textContent='AUTO';
+    document.getElementById('autoPlayBtn').className='auto-play-btn running';
+    document.getElementById('autoPlayBtn').textContent='\u25A0 STOP AUTO';
+  }
+  stop() {
+    clearTimeout(this.timer); this.running=false;
+    document.getElementById('liveIndicator').className='dot live';
+    document.getElementById('ctrlBtnLabel').textContent='CONTROL';
+    document.getElementById('badgeDot').className='badge-dot on';
+    document.getElementById('badgeLabel').textContent='LIVE';
+    document.getElementById('autoPlayBtn').className='auto-play-btn';
+    document.getElementById('autoPlayBtn').textContent='\u25B6 START AUTO';
+  }
+  async _tick() {
+    if (!this.running) return;
+    let tried=0;
+    const n=this.sources.length;
+    while(tried<n) {
+      const src=this.sources[this.idx%n]; this.idx++; tried++;
+      if (!autoConfig[src].enabled) continue;
+      const content=await this._get(src);
+      if (content) { doSendContent(content); break; }
+    }
+    this.timer=setTimeout(()=>this._tick(),this.interval*1000);
+  }
+  async _get(src) {
+    const now=Date.now();
+    if (src==='weather') {
+      const cfg=autoConfig.weather;
+      if (!cfg.cities.length) return null;
+      if (this._wCache&&(now-this._wFetch)<10*60*1000) return this._wCache;
+      const rows=await fetchWeather(cfg.cities);
+      if(rows){this._wCache=rows;this._wFetch=now;} return rows;
+    }
+    if (src==='crypto') {
+      const cfg=autoConfig.crypto;
+      if (!cfg.coins.length) return null;
+      if (this._cCache&&(now-this._cFetch)<60*1000) return this._cCache;
+      const rows=await fetchCrypto(cfg.coins);
+      if(rows){this._cCache=rows;this._cFetch=now;} return rows;
+    }
+    if (src==='clock') {
+      const cfg=autoConfig.clock;
+      if (!cfg.zones.length) return null;
+      return buildClock(cfg.zones);
+    }
+    if (src==='countdown') {
+      const cfg=autoConfig.countdown;
+      if (!cfg.name||!cfg.date) return null;
+      return buildCountdown(cfg.name,cfg.date,cfg.time);
+    }
+    return null;
+  }
+}
+const autoPlayer = new AutoPlayer();
+
+document.getElementById('autoPlayBtn').addEventListener('click',()=>{
+  if (autoPlayer.running) { autoPlayer.stop(); }
+  else {
+    const iv=parseInt(document.getElementById('autoInterval').value);
+    autoPlayer.start(iv);
+    closePanel();
+  }
+});
+
+// ─── AUTO PERSISTENCE (cookie-based — avoids file:// localStorage warnings) ──
+const AUTO_STORE_KEY = 'airboard_auto_v1';
+
+function saveAutoConfig() {
+  try {
+    const payload = JSON.stringify({
+      weather:   { enabled: autoConfig.weather.enabled,   cities: autoConfig.weather.cities },
+      crypto:    { enabled: autoConfig.crypto.enabled,    coins:  autoConfig.crypto.coins   },
+      clock:     { enabled: autoConfig.clock.enabled,     zones:  autoConfig.clock.zones    },
+      countdown: { enabled: autoConfig.countdown.enabled, name:   autoConfig.countdown.name,
+                   date:    autoConfig.countdown.date,    time:   autoConfig.countdown.time },
+      interval:  document.getElementById('autoInterval')?.value || '30'
+    });
+    document.cookie = `${AUTO_STORE_KEY}=${encodeURIComponent(payload)}; max-age=31536000; SameSite=Strict; path=/`;
+  } catch(e) { /* storage unavailable */ }
+}
+
+function loadAutoConfig() {
+  let saved;
+  try {
+    const entry = document.cookie.split('; ').find(r => r.startsWith(AUTO_STORE_KEY + '='));
+    if (entry) saved = JSON.parse(decodeURIComponent(entry.slice(AUTO_STORE_KEY.length + 1)));
+  } catch(e) {}
+  if (!saved) return;
+
+  // Restore weather
+  if (saved.weather) {
+    autoConfig.weather.enabled = !!saved.weather.enabled;
+    document.getElementById('weatherToggle').checked = autoConfig.weather.enabled;
+    (saved.weather.cities||[]).forEach(city => {
+      autoConfig.weather.cities.push(city);
+      addChip('cityChips', city, () => {
+        autoConfig.weather.cities.splice(autoConfig.weather.cities.indexOf(city), 1);
+        autoPlayer._wCache = null; saveAutoConfig();
+      });
+    });
+  }
+
+  // Restore crypto
+  if (saved.crypto) {
+    autoConfig.crypto.enabled = !!saved.crypto.enabled;
+    document.getElementById('cryptoToggle').checked = autoConfig.crypto.enabled;
+    (saved.crypto.coins||[]).forEach(coin => {
+      autoConfig.crypto.coins.push(coin);
+      addChip('cryptoChips', coin, () => {
+        autoConfig.crypto.coins.splice(autoConfig.crypto.coins.indexOf(coin), 1);
+        autoPlayer._cCache = null; saveAutoConfig();
+      });
+    });
+  }
+
+  // Restore clock
+  if (saved.clock) {
+    autoConfig.clock.enabled = !!saved.clock.enabled;
+    document.getElementById('clockToggle').checked = autoConfig.clock.enabled;
+    (saved.clock.zones||[]).forEach(({tz, label}) => {
+      autoConfig.clock.zones.push({tz, label});
+      addChip('clockChips', label, () => {
+        autoConfig.clock.zones = autoConfig.clock.zones.filter(z => z.tz !== tz);
+        saveAutoConfig();
+      });
+    });
+  }
+
+  // Restore countdown
+  if (saved.countdown) {
+    autoConfig.countdown.enabled = !!saved.countdown.enabled;
+    autoConfig.countdown.name    = saved.countdown.name  || '';
+    autoConfig.countdown.date    = saved.countdown.date  || '';
+    autoConfig.countdown.time    = saved.countdown.time  || '00:00';
+    document.getElementById('countdownToggle').checked  = autoConfig.countdown.enabled;
+    document.getElementById('countdownName').value       = autoConfig.countdown.name;
+    document.getElementById('countdownDate').value       = autoConfig.countdown.date;
+    document.getElementById('countdownTime').value       = autoConfig.countdown.time;
+  }
+
+  // Restore interval
+  if (saved.interval) {
+    const sel = document.getElementById('autoInterval');
+    if (sel) sel.value = saved.interval;
+  }
+}
+
+// ─── AUTO UI: WEATHER CITIES ─────────────────────────────────────
+function addChip(containerId, label, onDelete) {
+  const row=document.getElementById(containerId);
+  const chip=row.appendChild(mk('span','chip'));
+  chip.innerHTML=`${label.toUpperCase()} <span class="chip-del">\u2715</span>`;
+  chip.querySelector('.chip-del').addEventListener('click',()=>{chip.remove();onDelete();});
+}
+document.getElementById('weatherToggle').addEventListener('change',e=>{
+  autoConfig.weather.enabled=e.target.checked; autoPlayer._wCache=null; saveAutoConfig();
+});
+document.getElementById('addCityBtn').addEventListener('click',()=>{
+  const inp=document.getElementById('cityInput');
+  const city=inp.value.trim(); if(!city) return;
+  autoConfig.weather.cities.push(city);
+  addChip('cityChips',city,()=>{ autoConfig.weather.cities.splice(autoConfig.weather.cities.indexOf(city),1); autoPlayer._wCache=null; saveAutoConfig(); });
+  inp.value=''; autoPlayer._wCache=null; saveAutoConfig();
+});
+document.getElementById('cityInput').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('addCityBtn').click(); });
+
+// ─── AUTO UI: CRYPTO ─────────────────────────────────────────────
+document.getElementById('cryptoToggle').addEventListener('change',e=>{
+  autoConfig.crypto.enabled=e.target.checked; autoPlayer._cCache=null; saveAutoConfig();
+});
+document.getElementById('addCryptoBtn').addEventListener('click',()=>{
+  const inp=document.getElementById('cryptoInput');
+  const coin=inp.value.trim().toUpperCase(); if(!coin) return;
+  if(autoConfig.crypto.coins.includes(coin)) { inp.value=''; return; }
+  autoConfig.crypto.coins.push(coin);
+  addChip('cryptoChips',coin,()=>{ autoConfig.crypto.coins.splice(autoConfig.crypto.coins.indexOf(coin),1); autoPlayer._cCache=null; saveAutoConfig(); });
+  inp.value=''; autoPlayer._cCache=null; saveAutoConfig();
+});
+document.getElementById('cryptoInput').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('addCryptoBtn').click(); });
+
+// ─── AUTO UI: WORLD CLOCK ─────────────────────────────────────────
+document.getElementById('clockToggle').addEventListener('change',e=>{
+  autoConfig.clock.enabled=e.target.checked; saveAutoConfig();
+});
+document.getElementById('addClockBtn').addEventListener('click',()=>{
+  const sel=document.getElementById('clockCitySelect');
+  const val=sel.value; if(!val) return;
+  const [tz,label]=val.split('|');
+  if(autoConfig.clock.zones.find(z=>z.tz===tz)) { sel.value=''; return; }
+  autoConfig.clock.zones.push({tz,label});
+  addChip('clockChips',label,()=>{ autoConfig.clock.zones=autoConfig.clock.zones.filter(z=>z.tz!==tz); saveAutoConfig(); });
+  sel.value=''; saveAutoConfig();
+});
+
+// ─── AUTO UI: COUNTDOWN ──────────────────────────────────────────
+document.getElementById('countdownToggle').addEventListener('change',e=>{ autoConfig.countdown.enabled=e.target.checked; saveAutoConfig(); });
+document.getElementById('countdownName').addEventListener('input',e=>{ autoConfig.countdown.name=e.target.value; saveAutoConfig(); });
+document.getElementById('countdownDate').addEventListener('input',e=>{ autoConfig.countdown.date=e.target.value; saveAutoConfig(); });
+document.getElementById('countdownTime').addEventListener('input',e=>{ autoConfig.countdown.time=e.target.value; saveAutoConfig(); });
+
+// ─── AUTO UI: INTERVAL ────────────────────────────────────────────
+document.getElementById('autoInterval').addEventListener('change', saveAutoConfig);
+
+// ─── INIT ────────────────────────────────────────────────────────
+loadAutoConfig();
+updateMini();
+document.getElementById('liveIndicator').classList.add('live');
+</script>
+</body>
+</html>
